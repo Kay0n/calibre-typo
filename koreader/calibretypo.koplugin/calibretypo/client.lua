@@ -6,6 +6,7 @@ local socketutil = require("socketutil")
 local _ = require("gettext")
 local T = require("ffi/util").template
 
+local Background = require("calibretypo/background")
 local VERSION = require("calibretypo/version")
 
 local Client = {}
@@ -68,12 +69,24 @@ function Client:request(method, path, payload)
     return decoded
 end
 
-function Client:ping()
-    return self:request("GET", "/api/v1/ping")
+-- on_done(reply) or on_done(nil, failure), without blocking while the server is slow or away
+function Client:requestInBackground(method, path, payload, on_done)
+    Background.run(function()
+        return self:request(method, path, payload)
+    end, function(reply, err)
+        if not reply and not err then
+            err = failure(nil)
+        end
+        on_done(reply, err)
+    end)
 end
 
-function Client:sendEdits(edits)
-    return self:request("POST", "/api/v1/edits", { edits = edits })
+function Client:ping(on_done)
+    self:requestInBackground("GET", "/api/v1/ping", nil, on_done)
+end
+
+function Client:sendEdits(edits, on_done)
+    self:requestInBackground("POST", "/api/v1/edits", { edits = edits }, on_done)
 end
 
 return Client

@@ -80,6 +80,11 @@ function CalibreTypo:addToMainMenu(menu_items)
             NetworkMgr:runWhenOnline(function() self:testConnection() end)
         end,
     }
+    -- Development only, see calibretypo/devupdate.lua
+    local has_dev_update, DevUpdate = pcall(require, "calibretypo/devupdate")
+    if has_dev_update then
+        table.insert(menu_items.calibretypo.sub_item_table, DevUpdate.menuItem(self.path))
+    end
 end
 
 function CalibreTypo:startFix(selection, close)
@@ -123,32 +128,41 @@ function CalibreTypo:onReaderReady()
 end
 
 function CalibreTypo:sync(interactive)
-    local result, err = Sync.run()
-    if not result then
-        logger.warn("calibretypo: sync failed:", err)
-        if interactive then
-            Notify.show(T(_("Send failed: %1"), err))
+    local done
+    if interactive and Queue.count() > 0 then
+        done = Notify.progress(_("Sending…"))
+    end
+    Sync.run(function(result, err)
+        if done then done() end
+        if not result then
+            logger.warn("calibretypo: sync failed:", err)
+            if interactive then
+                Notify.show(T(_("Send failed: %1"), err))
+            end
+            return
         end
-        return
-    end
-    if result.sent > 0 then
-        Notify.show(T(N_("Sent 1 fix", "Sent %1 fixes", result.sent), result.sent), 2)
-    elseif interactive then
-        Notify.show(_("No waiting fixes"), 2)
-    end
-    self:announceUpdate(result.plugin_version)
+        if result.sent > 0 then
+            Notify.show(T(N_("Sent 1 fix", "Sent %1 fixes", result.sent), result.sent), 2)
+        elseif interactive then
+            Notify.show(_("No waiting fixes"), 2)
+        end
+        self:announceUpdate(result.plugin_version)
+    end)
 end
 
 function CalibreTypo:testConnection()
-    local reply, err = Sync.testConnection()
-    if reply then
-        Notify.show(T(_("Connected as “%1”"), reply.device or "?"))
-        self:announceUpdate(reply.plugin_version)
-    elseif err.kind == "network" then
-        Notify.show(T(_("Couldn't connect: %1"), err.message))
-    else
-        Notify.show(err.message)
-    end
+    local done = Notify.progress(_("Testing connection…"))
+    Sync.testConnection(function(reply, err)
+        done()
+        if reply then
+            Notify.show(T(_("Connected as “%1”"), reply.device or "?"))
+            self:announceUpdate(reply.plugin_version)
+        elseif err.kind == "network" then
+            Notify.show(T(_("Couldn't connect: %1"), err.message))
+        else
+            Notify.show(err.message)
+        end
+    end)
 end
 
 local function parseVersion(text)

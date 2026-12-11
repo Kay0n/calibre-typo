@@ -48,7 +48,8 @@ def redirector():
 
 
 @pytest.fixture
-def live_server(tmp_path, library_dir):
+def live_server(tmp_path, library_dir, monkeypatch):
+    monkeypatch.setenv("CALIBRE_TYPO_DEV_PLUGIN_UPDATE", "1")
     settings = Settings(library_dir=library_dir, data_dir=tmp_path / "data", plugin_dir=PLUGIN_DIR)
     app = create_app(settings)
     server = create_server(app, host="127.0.0.1", port=0)
@@ -75,6 +76,11 @@ def test_plugin_end_to_end(tmp_path, live_server, redirector):
         archive.extractall(tmp_path / "plugins")
     settings_dir = tmp_path / "koreader-settings"
     settings_dir.mkdir()
+    # Restored by "Update plugin (dev)"
+    installed = tmp_path / "plugins" / "calibretypo.koplugin"
+    stale = installed / "calibretypo" / "ui" / "queueview.lua"
+    stale.write_text("-- an older version\nreturn { show = function() end }\n")
+    config_before = (installed / "calibretypo" / "config.lua").read_text()
 
     result = subprocess.run(
         ["luajit", str(HARNESS), str(tmp_path / "plugins" / "calibretypo.koplugin"), str(settings_dir),
@@ -82,6 +88,9 @@ def test_plugin_end_to_end(tmp_path, live_server, redirector):
         capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr + result.stdout
     assert result.stdout.strip().endswith("OK")
+    assert stale.read_text() == (PLUGIN_DIR / "calibretypo" / "ui" / "queueview.lua").read_text()
+    assert (installed / "calibretypo" / "config.lua").read_text() == config_before
+    assert not list(installed.rglob("*.new"))
 
     rows = sqlite3.connect(settings.database_path).execute(
         "SELECT book_id, original, replacement, ctx_before, ctx_after FROM edits").fetchall()

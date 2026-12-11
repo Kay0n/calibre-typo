@@ -72,6 +72,17 @@ local fakes = {
             local args = { ... }
             return (s:gsub("%%(%d)", function(n) return tostring(args[tonumber(n)]) end))
         end,
+        -- The "child" runs straight away, and the pipe is a string
+        runInSubProcess = function(func)
+            local pipe = { data = "" }
+            func(1, pipe)
+            return 1, pipe
+        end,
+        writeToFD = function(pipe, data) pipe.data = pipe.data .. data; return true end,
+        isSubProcessDone = function() return true end,
+        getNonBlockingReadSize = function(pipe) return #pipe.data end,
+        readAllFromFD = function(pipe) return pipe.data end,
+        terminateSubProcess = function() end,
     },
     ["ffi/sha2"] = {
         md5 = function(s)
@@ -85,7 +96,12 @@ local fakes = {
         set_timeout = function() end, reset_timeout = function() end,
     },
     ["json"] = require("dkjson"),
+    ["libs/libkoreader-lfs"] = {
+        attributes = function(path) return os.execute("test -d '" .. path .. "'") == 0 and "directory" or nil end,
+        mkdir = function(path) os.execute("mkdir '" .. path .. "'") end,
+    },
     ["ui/uimanager"] = {
+        askForRestart = function(_, text) table.insert(messages, text) end,
         show = function(_, w) table.insert(shown, w) end,
         close = function() end,
         scheduleIn = function(_, _seconds, fn) fn() end,
@@ -248,5 +264,11 @@ typeInto(edit_address, bundled_server)
 check(settings.calibretypo_server == nil, "address matching the download not stored")
 test_connection()
 check(lastMessage():find("Connected as", 1, true), "back to the download's settings: " .. lastMessage())
+
+-- 9. "Update plugin (dev)" rewrites the plugin's files from the server
+local dev_update = items[#items]
+check(dev_update.text == "Update plugin (dev)", "dev update is the last menu item")
+dev_update.callback()
+check(lastMessage():find("Plugin updated to ", 1, true), "dev update: " .. lastMessage())
 
 print("OK")

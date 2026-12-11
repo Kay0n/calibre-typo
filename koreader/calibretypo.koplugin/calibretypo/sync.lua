@@ -13,34 +13,37 @@ end
 
 local NOT_CONFIGURED = _("Address or token not set")
 
-function Sync.run()
+-- on_done(result) or on_done(nil, message)
+function Sync.run(on_done)
     if running then
-        return nil, _("Already sending")
+        return on_done(nil, _("Already sending"))
     end
     if not Settings.isConfigured() then
-        return nil, NOT_CONFIGURED
+        return on_done(nil, NOT_CONFIGURED)
     end
     local edits = Queue.all()
     if #edits == 0 then
-        return { sent = 0, remaining = 0 }
+        return on_done({ sent = 0, remaining = 0 })
     end
 
     running = true
-    local reply, err = newClient():sendEdits(edits)
-    running = false
-    if not reply then
-        return nil, err.message
-    end
-
-    local sent = Queue.remove(reply.accepted or {})
-    return { sent = sent, remaining = Queue.count(), plugin_version = reply.plugin_version }
+    newClient():sendEdits(edits, function(reply, err)
+        running = false
+        if not reply then
+            return on_done(nil, err.message)
+        end
+        -- Fixes saved while sending stay queued: only accepted ones are removed
+        local sent = Queue.remove(reply.accepted or {})
+        on_done({ sent = sent, remaining = Queue.count(), plugin_version = reply.plugin_version })
+    end)
 end
 
-function Sync.testConnection()
+-- on_done(reply) or on_done(nil, failure)
+function Sync.testConnection(on_done)
     if not Settings.isConfigured() then
-        return nil, { kind = "config", message = NOT_CONFIGURED }
+        return on_done(nil, { kind = "config", message = NOT_CONFIGURED })
     end
-    return newClient():ping()
+    newClient():ping(on_done)
 end
 
 return Sync

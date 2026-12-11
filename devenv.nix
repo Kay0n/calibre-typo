@@ -45,6 +45,8 @@ in
   env = {
     CALIBRE_TYPO_LIBRARY = "${devDir}/library";
     CALIBRE_TYPO_DATA = "${devDir}/data";
+    # "Update plugin (dev)" in the KOReader menu
+    CALIBRE_TYPO_DEV_PLUGIN_UPDATE = "1";
   };
 
   scripts = {

@@ -7,8 +7,11 @@ import time
 import zipfile
 from dataclasses import replace
 
+import pytest
+
+from calibre_typo import create_app
 from calibre_typo.services.plugin_bundle import render_config
-from conftest import add_device, csrf, shown_token
+from conftest import ADMIN_PASSWORD, add_device, csrf, shown_token
 from sample_library import BOOK_UUID
 
 FIX = {
@@ -291,3 +294,21 @@ def test_auto_apply_leaves_unfound_and_unmatched_fixes_for_review(admin_client, 
     assert statuses(settings) == {"unfound": "pending", "stray": "pending"}
     assert not (settings.backups_dir / "1").exists()
     assert b"1 fix not matched to a book" in admin_client.get("/").data
+
+
+@pytest.mark.parametrize("flag", ["1", ""])
+def test_dev_plugin_update_only_when_enabled(monkeypatch, settings, flag):
+    monkeypatch.setenv("CALIBRE_TYPO_DEV_PLUGIN_UPDATE", flag)
+    app = create_app(settings)
+    admin = app.test_client()
+    admin.post("/setup", data={"csrf_token": csrf(admin), "password": ADMIN_PASSWORD, "confirm": ADMIN_PASSWORD})
+    _, token = add_device(admin)
+
+    response = app.test_client().get("/api/v1/dev/plugin", headers=bearer(token))
+    if not flag:
+        assert response.status_code == 404
+        return
+    files = response.get_json()["files"]
+    assert "main.lua" in files and "calibretypo/devupdate.lua" in files
+    assert not any(path.endswith("config.lua") for path in files)
+    assert app.test_client().get("/api/v1/dev/plugin", headers=bearer("ctd_wrong")).status_code == 401
