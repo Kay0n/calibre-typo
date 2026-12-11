@@ -11,6 +11,9 @@ _WORD_RE = re.compile(r"\s+|\w+|[^\w\s]")
 
 
 def word_diff(old: str, new: str) -> Markup:
+    """A flag whose correction hasn't been typed in yet is shown marked"""
+    if normalize(old) == normalize(new):
+        return Markup("<mark>{}</mark>").format(normalize(old))
     old_words = _WORD_RE.findall(normalize(old))
     new_words = _WORD_RE.findall(normalize(new))
     parts = []

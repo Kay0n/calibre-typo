@@ -171,25 +171,19 @@ check(settings.calibretypo_token == nil, "a new download replaces a token typed 
 local make_button = highlight.buttons["12_calibretypo"]
 check(make_button, "highlight button registered")
 
--- 1. Select text, choose "Fix text", type a correction, save
+-- 1. Select text, choose "Flag typo": queued at once, then synced because we're online
+local dialogs_before = #shown
 highlight.selected_text = { text = "walked", pos0 = POS0, pos1 = POS1 }
 make_button(highlight, nil).callback()
 check(highlight.closed, "highlight menu closed")
+for i = dialogs_before + 1, #shown do
+    check(shown[i].kind ~= "InputDialog", "nothing to type on the device")
+end
 
-local dialog = shown[#shown]
-check(dialog.kind == "InputDialog" and dialog.input == "walked", "edit dialog prefilled with selection")
-dialog.typed = "strolled"
-dialog.buttons[1][2].callback()   -- "Save fix": queues, then syncs because we're online
-
-check(lastMessage():find("Sent 1 fix", 1, true), "fix was sent: " .. lastMessage())
+check(lastMessage():find("Sent 1 flag", 1, true), "flag was sent: " .. lastMessage())
 check(require("calibretypo/queue").count() == 0, "queue is empty after sync")
 
--- 2. Unchanged text isn't queued
-make_button(highlight, nil).callback()
-shown[#shown].buttons[1][2].callback()
-check(require("calibretypo/queue").count() == 0, "unchanged text not queued")
-
--- 3. A single word opens the dictionary, which also offers "Fix text"
+-- 2. A single word opens the dictionary, which also offers "Flag typo"
 local dict_button = dictionary.buttons["calibretypo_fix"]
 check(dict_button, "dictionary button registered")
 check(not dict_button.show_func({}), "dictionary button hidden for a typed lookup")
@@ -199,11 +193,7 @@ check(dict_button.show_func(word_popup), "dictionary button shown for a word in 
 function word_popup:onClose() self.closed = true end
 dict_button.callback(word_popup)
 check(word_popup.closed, "dictionary popup closed")
-local word_dialog = shown[#shown]
-check(word_dialog.kind == "InputDialog" and word_dialog.input == "walkd", "edit dialog prefilled with the word")
-word_dialog.typed = "walked"
-word_dialog.buttons[1][2].callback()
-check(lastMessage():find("Sent 1 fix", 1, true), "word fix was sent: " .. lastMessage())
+check(lastMessage():find("Sent 1 flag", 1, true), "word flag was sent: " .. lastMessage())
 
 -- 4. Server settings: Address, Device token, Test connection
 local items = main_menu.calibretypo.sub_item_table
@@ -224,16 +214,13 @@ end
 test_connection()
 check(lastMessage():find("Connected as “Harness”", 1, true), "test connection: " .. lastMessage())
 
--- 5. A bad token is reported, and fixes stay queued
+-- 5. A bad token is reported, and flags stay queued
 typeInto(edit_token, "ctd_wrong")
 check(settings.calibretypo_token == "ctd_wrong", "typed token stored")
 test_connection()
 check(lastMessage():find("Invalid token", 1, true), "refused token: " .. lastMessage())
 make_button(highlight, nil).callback()
-local retry = shown[#shown]
-retry.typed = "sauntered"
-retry.buttons[1][2].callback()
-check(require("calibretypo/queue").count() == 1, "fix kept while server refuses it")
+check(require("calibretypo/queue").count() == 1, "flag kept while server refuses it")
 items[1].callback()
 check(lastMessage():find("Send failed: Invalid token", 1, true), "bad token on send: " .. lastMessage())
 

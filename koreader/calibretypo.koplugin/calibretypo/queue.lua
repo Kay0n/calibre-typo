@@ -1,4 +1,4 @@
--- A file, so waiting fixes survive restarts
+-- A file, so waiting flags survive restarts
 
 local DataStorage = require("datastorage")
 local LuaSettings = require("luasettings")

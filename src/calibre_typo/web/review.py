@@ -60,6 +60,10 @@ def decide(book_id: int):
             elif field == "decision" and value == "reject":
                 reject.append(edit_id)
         edits.reject(conn, book_id, reject)
+        uncorrected = edits.uncorrected(conn, book_id, approve)
+    approve = [i for i in approve if i not in uncorrected]
+    for edit_id in sorted(uncorrected):
+        flash(f"Fix #{edit_id}: type the corrected text before approving", "error")
 
     if approve:
         try:

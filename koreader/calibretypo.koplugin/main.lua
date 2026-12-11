@@ -7,7 +7,6 @@ local N_ = _.ngettext
 local T = require("ffi/util").template
 
 local Edit = require("calibretypo/edit")
-local EditDialog = require("calibretypo/ui/editdialog")
 local MainMenu = require("calibretypo/ui/mainmenu")
 local Notify = require("calibretypo/ui/notify")
 local Queue = require("calibretypo/queue")
@@ -35,9 +34,9 @@ function CalibreTypo:init()
     if self.ui.highlight and self.ui.rolling then
         self.ui.highlight:addToHighlightDialog(HIGHLIGHT_BUTTON_ID, function(highlight, index)
             return {
-                text = _("Fix text"),
+                text = _("Flag typo"),
                 callback = function()
-                    self:startFix(Selection.fromHighlight(highlight, index), function()
+                    self:flag(Selection.fromHighlight(highlight, index), function()
                         highlight:onClose()
                     end)
                 end,
@@ -54,14 +53,14 @@ function CalibreTypo:registerDictButton()
     end
     self.ui.dictionary:addToDictButtons{
         id = DICT_BUTTON_ID,
-        text = _("Fix text"),
+        text = _("Flag typo"),
         conditional = true,
         -- exclude typed lookups, wikipedia or words picked inside a result
         show_func = function(dict_popup)
             return not dict_popup.is_wiki and Selection.fromDictPopup(dict_popup) ~= nil
         end,
         callback = function(dict_popup)
-            self:startFix(Selection.fromDictPopup(dict_popup), function()
+            self:flag(Selection.fromDictPopup(dict_popup), function()
                 dict_popup:onClose()
             end)
         end,
@@ -87,7 +86,7 @@ function CalibreTypo:addToMainMenu(menu_items)
     end
 end
 
-function CalibreTypo:startFix(selection, close)
+function CalibreTypo:flag(selection, close)
     if not selection then
         return
     end
@@ -95,18 +94,12 @@ function CalibreTypo:startFix(selection, close)
         Selection.context(self.ui.document, selection.pos0, selection.pos1, CONTEXT_WORDS)
     close()
 
-    EditDialog.show(selection.text, function(replacement)
-        self:saveFix(selection, replacement)
-    end)
-end
-
-function CalibreTypo:saveFix(selection, replacement)
-    local waiting = Queue.add(Edit.new(selection, replacement, Selection.bookInfo(self.ui)))
-    Notify.show(T(_("Fix saved (%1 waiting)"), waiting), 2)
+    local waiting = Queue.add(Edit.new(selection, Selection.bookInfo(self.ui)))
+    Notify.show(T(_("Flagged (%1 waiting)"), waiting), 2)
     self:syncSoon()
 end
 
--- Only when online, so saving a fix never brings up a Wi-Fi prompt
+-- Only when online, so flagging never brings up a Wi-Fi prompt
 function CalibreTypo:syncSoon()
     UIManager:scheduleIn(1, function()
         if Queue.count() == 0 or not Settings.isConfigured() then
@@ -142,9 +135,9 @@ function CalibreTypo:sync(interactive)
             return
         end
         if result.sent > 0 then
-            Notify.show(T(N_("Sent 1 fix", "Sent %1 fixes", result.sent), result.sent), 2)
+            Notify.show(T(N_("Sent 1 flag", "Sent %1 flags", result.sent), result.sent), 2)
         elseif interactive then
-            Notify.show(_("No waiting fixes"), 2)
+            Notify.show(_("No waiting flags"), 2)
         end
         self:announceUpdate(result.plugin_version)
     end)

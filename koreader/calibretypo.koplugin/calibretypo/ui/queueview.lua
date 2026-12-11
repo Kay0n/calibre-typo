@@ -10,12 +10,12 @@ local Queue = require("calibretypo/queue")
 local QueueView = {}
 
 local function describe(edit)
-    return T(_("%1: “%2” to “%3”"), edit.title or _("Unknown title"), edit.original, edit.replacement)
+    return T(_("%1: “%2”"), edit.title or _("Unknown title"), edit.original)
 end
 
 local function confirmDiscard(item, on_discarded)
     UIManager:show(ConfirmBox:new{
-        text = T(_("Discard fix?\n\n%1"), item.text),
+        text = T(_("Discard flag?\n\n%1"), item.text),
         ok_text = _("Discard"),
         ok_callback = function()
             Queue.remove({ item.uid })
@@ -27,7 +27,7 @@ end
 function QueueView.show()
     local edits = Queue.all()
     if #edits == 0 then
-        Notify.show(_("No waiting fixes"), 2)
+        Notify.show(_("No waiting flags"), 2)
         return
     end
 
@@ -38,7 +38,7 @@ function QueueView.show()
 
     local menu
     menu = Menu:new{
-        title = _("Waiting fixes (tap to discard)"),
+        title = _("Waiting flags (tap to discard)"),
         item_table = items,
         covers_fullscreen = true,
         is_borderless = true,

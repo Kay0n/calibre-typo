@@ -32,7 +32,7 @@ function Sync.run(on_done)
         if not reply then
             return on_done(nil, err.message)
         end
-        -- Fixes saved while sending stay queued: only accepted ones are removed
+        -- Flags saved while sending stay queued: only accepted ones are removed
         local sent = Queue.remove(reply.accepted or {})
         on_done({ sent = sent, remaining = Queue.count(), plugin_version = reply.plugin_version })
     end)

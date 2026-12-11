@@ -42,13 +42,14 @@ class Received:
 
 def receive(conn: sqlite3.Connection, library: CalibreLibrary, device_id: int,
             submitted: Iterable[Mapping[str, Any]]) -> Received:
-    """Re-sent uids are acknowledged, not duplicated, so devices can retry. Bad fields
+    """Devices only flag text: the correction starts as the original and is typed in on
+    review. Re-sent uids are acknowledged, not duplicated, so devices can retry. Bad fields
     are dropped, as failing the request would block the device's queue"""
     accepted, new_ids = [], []
     for item in submitted:
         uid = (_text(item, "uid") or "").strip()
-        original, replacement = _text(item, "original"), _text(item, "replacement")
-        if not uid or not original or replacement is None:
+        original = _text(item, "original")
+        if not uid or not original:
             continue
         if conn.execute("SELECT 1 FROM edits WHERE uid = ?", (uid,)).fetchone() is None:
             title, authors = _text(item, "title"), _text(item, "authors")
@@ -60,7 +61,7 @@ def receive(conn: sqlite3.Connection, library: CalibreLibrary, device_id: int,
                        ctx_before, ctx_after)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (uid, device_id, _text(item, "created_at"), now(), book_id, title, authors,
-                 identifiers, filename, _text(item, "xpointer"), original, replacement,
+                 identifiers, filename, _text(item, "xpointer"), original, original,
                  _text(item, "context_before") or "", _text(item, "context_after") or ""),
             )
             new_ids.append(cur.lastrowid)
@@ -131,6 +132,13 @@ def discard_unmatched(conn: sqlite3.Connection, edit_id: int) -> None:
 def set_replacement(conn: sqlite3.Connection, book_id: int, edit_id: int, replacement: str) -> None:
     conn.execute("UPDATE edits SET replacement = ? WHERE id = ? AND book_id = ? AND status IN (?, ?)",
                  (replacement, edit_id, book_id, *OPEN_STATUSES))
+
+
+def uncorrected(conn: sqlite3.Connection, book_id: int, edit_ids: Iterable[int]) -> set[int]:
+    """Fixes whose correction hasn't been typed in yet"""
+    return {edit_id for edit_id in edit_ids
+            if conn.execute("SELECT 1 FROM edits WHERE id = ? AND book_id = ? AND replacement = original",
+                            (edit_id, book_id)).fetchone()}
 
 
 def reject(conn: sqlite3.Connection, book_id: int, edit_ids: Iterable[int]) -> None:

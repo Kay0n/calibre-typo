@@ -21,7 +21,6 @@ FIX = {
     "identifiers": f"calibre:{BOOK_UUID}",
     "xpointer": "/body/DocFragment[1]/body/p[2]/text().0",
     "original": "walked",
-    "replacement": "strolled",
     "context_before": "A non-dead human",
     "context_after": "into the lobby",
 }
@@ -110,7 +109,7 @@ def test_submitting_is_idempotent(admin_client, client, settings):
         reply = client.post("/api/v1/edits", json={"edits": [FIX]}, headers=bearer(token)).get_json()
         assert reply["accepted"] == ["fix-1"]
     conn = sqlite3.connect(settings.database_path)
-    assert conn.execute("SELECT count(*), book_id FROM edits").fetchone() == (1, 1)
+    assert conn.execute("SELECT count(*), book_id, replacement FROM edits").fetchone() == (1, 1, "walked")
 
 
 def test_malformed_submission(admin_client, client):
@@ -125,14 +124,16 @@ def test_review_and_apply(admin_client, client, settings, epub_path):
     client.post("/api/v1/edits", json={"edits": [FIX]}, headers=bearer(token))
 
     page = admin_client.get("/books/1")
-    assert b"<del>walked</del><ins>strolled</ins>" in page.data
+    assert b"<mark>walked</mark>" in page.data
     assert b"matched by context" in page.data
 
     edit_id = sqlite3.connect(settings.database_path).execute("SELECT id FROM edits").fetchone()[0]
     response = admin_client.post("/books/1", data={"csrf_token": csrf(admin_client),
+                                                   f"replacement-{edit_id}": "strolled",
                                                    f"decision-{edit_id}": "approve"},
                                  follow_redirects=True)
     assert b"Applied 1 fix" in response.data
+    assert b"<del>walked</del><ins>strolled</ins>" in response.data
 
     with zipfile.ZipFile(epub_path) as z:
         assert "A non-dead human strolled into the lobby" in z.read("OEBPS/text/ch1.xhtml").decode()
@@ -141,8 +142,7 @@ def test_review_and_apply(admin_client, client, settings, epub_path):
 
 def test_edited_replacement_and_reject(admin_client, client, settings, epub_path):
     _, token = add_device(admin_client)
-    second = dict(FIX, uid="fix-2", original="She said hello.", replacement="She said hi.",
-                  context_before="", context_after="")
+    second = dict(FIX, uid="fix-2", original="She said hello.", context_before="", context_after="")
     client.post("/api/v1/edits", json={"edits": [FIX, second]}, headers=bearer(token))
     ids = [r[0] for r in sqlite3.connect(settings.database_path).execute("SELECT id FROM edits ORDER BY id")]
 
@@ -168,6 +168,20 @@ def test_undecided_fix_stays_pending_with_edit(admin_client, client, settings):
     assert row == ("pending", "A non-dead human ambled into the lobby")
 
 
+def test_approving_needs_a_typed_correction(admin_client, client, settings, epub_path):
+    _, token = add_device(admin_client)
+    client.post("/api/v1/edits", json={"edits": [FIX]}, headers=bearer(token))
+    edit_id = sqlite3.connect(settings.database_path).execute("SELECT id FROM edits").fetchone()[0]
+
+    response = admin_client.post("/books/1", data={"csrf_token": csrf(admin_client),
+                                                   f"replacement-{edit_id}": "walked",
+                                                   f"decision-{edit_id}": "approve"},
+                                 follow_redirects=True)
+    assert b"type the corrected text before approving" in response.data
+    assert statuses(settings) == {"fix-1": "pending"}
+    assert not (settings.backups_dir / "1").exists()
+
+
 def test_unmatched_fix_can_be_assigned(admin_client, client, settings):
     _, token = add_device(admin_client)
     stray = dict(FIX, uid="stray", title="Some Web Novel", identifiers="", authors="Anon")
@@ -179,7 +193,7 @@ def test_unmatched_fix_can_be_assigned(admin_client, client, settings):
 
     edit_id = sqlite3.connect(settings.database_path).execute("SELECT id FROM edits").fetchone()[0]
     admin_client.post("/unmatched", data={"csrf_token": csrf(admin_client), f"book-{edit_id}": "1"})
-    assert b"strolled" in admin_client.get("/books/1").data
+    assert b"<mark>walked</mark>" in admin_client.get("/books/1").data
 
 
 def test_unmatched_page_suggests_similar_titles(admin_client, client):
@@ -246,54 +260,8 @@ def test_missing_library_gives_a_clear_error(admin_client, client, library_dir):
     assert client.post("/api/v1/edits", json={"edits": [FIX]}, headers=bearer(token)).status_code == 503
 
 
-def turn_on_auto_apply(admin_client):
-    admin_client.post("/settings/auto-apply", data={"csrf_token": csrf(admin_client), "auto_apply": "on"})
-
-
 def statuses(settings):
     return dict(sqlite3.connect(settings.database_path).execute("SELECT uid, status FROM edits"))
-
-
-def test_auto_apply_toggle(admin_client):
-    turn_on_auto_apply(admin_client)
-    assert b'name="auto_apply" checked' in admin_client.get("/settings/").data
-    admin_client.post("/settings/auto-apply", data={"csrf_token": csrf(admin_client)})
-    assert b'name="auto_apply" checked' not in admin_client.get("/settings/").data
-
-
-def test_auto_apply_writes_matched_fixes(admin_client, client, settings, epub_path):
-    _, token = add_device(admin_client)
-    turn_on_auto_apply(admin_client)
-    response = client.post("/api/v1/edits", json={"edits": [FIX]}, headers=bearer(token))
-    assert response.get_json()["accepted"] == ["fix-1"]
-
-    assert statuses(settings) == {"fix-1": "applied"}
-    with zipfile.ZipFile(epub_path) as z:
-        assert "A non-dead human strolled into the lobby" in z.read("OEBPS/text/ch1.xhtml").decode()
-    assert len(list((settings.backups_dir / "1").glob("*.epub"))) == 1
-
-    # A retry is acknowledged without applying anything again
-    client.post("/api/v1/edits", json={"edits": [FIX]}, headers=bearer(token))
-    assert len(list((settings.backups_dir / "1").glob("*.epub"))) == 1
-
-
-def test_auto_apply_is_off_by_default(admin_client, client, settings):
-    _, token = add_device(admin_client)
-    client.post("/api/v1/edits", json={"edits": [FIX]}, headers=bearer(token))
-    assert statuses(settings) == {"fix-1": "pending"}
-
-
-def test_auto_apply_leaves_unfound_and_unmatched_fixes_for_review(admin_client, client, settings):
-    _, token = add_device(admin_client)
-    turn_on_auto_apply(admin_client)
-    unfound = dict(FIX, uid="unfound", original="nowhere in the book", context_before="", context_after="",
-                   xpointer=None)
-    stray = dict(FIX, uid="stray", title="Some Web Novel", identifiers="", authors="Anon")
-    client.post("/api/v1/edits", json={"edits": [unfound, stray]}, headers=bearer(token))
-
-    assert statuses(settings) == {"unfound": "pending", "stray": "pending"}
-    assert not (settings.backups_dir / "1").exists()
-    assert b"1 fix not matched to a book" in admin_client.get("/").data
 
 
 @pytest.mark.parametrize("flag", ["1", ""])

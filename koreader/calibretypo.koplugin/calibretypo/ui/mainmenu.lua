@@ -12,13 +12,13 @@ function MainMenu.build(actions)
         sub_item_table = {
             {
                 text_func = function()
-                    return T(_("Send fixes now (%1 waiting)"), Queue.count())
+                    return T(_("Send flags now (%1 waiting)"), Queue.count())
                 end,
                 keep_menu_open = true,
                 callback = actions.sync,
             },
             {
-                text = _("Waiting fixes"),
+                text = _("Waiting flags"),
                 callback = actions.showQueue,
                 separator = true,
             },
