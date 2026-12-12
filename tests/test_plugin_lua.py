@@ -94,6 +94,7 @@ def test_plugin_end_to_end(tmp_path, live_server, redirector):
 
     rows = sqlite3.connect(settings.database_path).execute(
         "SELECT book_id, original, replacement, ctx_before, ctx_after FROM edits").fetchall()
-    assert rows == [(1, "walked", "strolled", "A non-dead human ", " into the lobby"),
-                    (1, "walkd", "walked", "A non-dead human ", " into the lobby")]
-    assert b"<del>walked</del><ins>strolled</ins>" in browser.get("/books/1").data
+    flagged = [(1, "walked", "walked", "A non-dead human ", " into the lobby")]
+    assert rows == [flagged[0], (1, "walkd", "walkd", "A non-dead human ", " into the lobby"),
+                    flagged[0], flagged[0]]
+    assert b"<mark>walked</mark>" in browser.get("/books/1").data

@@ -73,8 +73,9 @@ function CalibreTypo:addToMainMenu(menu_items)
             NetworkMgr:runWhenOnline(function() self:sync(true) end)
         end,
         showQueue = QueueView.show,
-        editAddress = SettingsDialog.editAddress,
-        editToken = SettingsDialog.editToken,
+        -- Flags queued while the settings were wrong go out once they're fixed
+        editAddress = function() SettingsDialog.editAddress(function() self:syncSoon() end) end,
+        editToken = function() SettingsDialog.editToken(function() self:syncSoon() end) end,
         testConnection = function()
             NetworkMgr:runWhenOnline(function() self:testConnection() end)
         end,

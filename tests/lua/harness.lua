@@ -233,6 +233,8 @@ typeInto(edit_token, "  ")
 check(settings.calibretypo_token == "ctd_wrong", "empty save keeps the current token")
 typeInto(edit_token, bundled_token)
 check(settings.calibretypo_token == nil and Settings.token() == bundled_token, "token matching the download not stored")
+check(lastMessage():find("Sent 1 flag", 1, true), "fixing the token sends what was waiting: " .. lastMessage())
+check(require("calibretypo/queue").count() == 0, "queue is empty once the token is fixed")
 
 -- 7. An unreachable address is reported
 typeInto(edit_address, "http://127.0.0.1:9")
@@ -244,11 +246,13 @@ check(lastMessage():find("Couldn't connect: ", 1, true), "unreachable: " .. last
 typeInto(edit_address, redirecting_address)
 test_connection()
 check(lastMessage():find("Redirects to " .. bundled_server, 1, true), "redirect: " .. lastMessage())
+make_button(highlight, nil).callback()
 items[1].callback()
 check(lastMessage():find("Send failed: Redirects to " .. bundled_server, 1, true), "redirect on send: " .. lastMessage())
 
 typeInto(edit_address, bundled_server)
 check(settings.calibretypo_server == nil, "address matching the download not stored")
+check(lastMessage():find("Sent 1 flag", 1, true), "fixing the address sends what was waiting: " .. lastMessage())
 test_connection()
 check(lastMessage():find("Connected as", 1, true), "back to the download's settings: " .. lastMessage())
 

@@ -36,17 +36,22 @@ local function edit(title, value, hint, description, on_save)
     dialog:onShowKeyboard()
 end
 
-function SettingsDialog.editAddress()
+-- on_saved runs after a change is stored
+function SettingsDialog.editAddress(on_saved)
     edit(_("Server address"), Settings.server(), "https://typo.example.com",
-        _("Leave empty to use the downloaded value."), Settings.saveServer)
+        _("Leave empty to use the downloaded value."), function(server)
+            Settings.saveServer(server)
+            if on_saved then on_saved() end
+        end)
 end
 
 -- Never shown, so an empty save keeps the current token
-function SettingsDialog.editToken()
+function SettingsDialog.editToken(on_saved)
     local status = Settings.token() and _("A token is set. Enter a new one to replace it.") or _("No token set.")
     edit(_("Device token"), "", _("from the Devices page"), status, function(token)
         if token:match("%S") then
             Settings.saveToken(token)
+            if on_saved then on_saved() end
         end
     end)
 end
